@@ -9,12 +9,13 @@ public class BurstProjectileController : MonoBehaviour
     private double detonationDspTime;
     private bool isInitialized = false;
 
-    public void InitializeBurst(double exactSpawnDspTime, double durationSeconds)
+    public void InitializeBurst(double spawnDspTime, double duration) 
     {
-        detonationDspTime = exactSpawnDspTime + durationSeconds;
+        detonationDspTime = spawnDspTime + duration;
         isInitialized = true;
     }
 
+    // Update is called once per frame
     void Update()
     {
         if (!isInitialized) return;
@@ -31,6 +32,7 @@ public class BurstProjectileController : MonoBehaviour
         {
             Detonate();
         }
+        if (AudioSettings.dspTime >= detonationDspTime) Detonate();
     }
 
     void Detonate()
