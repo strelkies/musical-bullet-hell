@@ -67,5 +67,5 @@
         "*.sln": "*.csproj",
         "*.slnx": "*.csproj"
     },
-    "dotnet.defaultSolution": "musical-bullet-hell.slnx"
+    "dotnet.defaultSolution": "musical-bullet-hell-main.sln"
 }

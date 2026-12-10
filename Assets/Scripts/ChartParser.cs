@@ -12,11 +12,20 @@ public class ChartParser
         public float bpm;
     }
 
+    private struct TimeSigEvent
+    {
+        public int tick;
+        public int numerator;
+        public int denominator;
+    }
+
+
     public static List<ChartNote> ParseChart(string filePath, string diffSection = "[ExpertSingle]")
     {
         string[] lines = File.ReadAllLines(filePath);
         int resolution = 192;
         List<TempoEvent> tempoEvents = new List<TempoEvent>();
+        List<TimeSigEvent> timeSigEvents = new List<TimeSigEvent>();
         List<ChartNote> notes = new List<ChartNote>();
 
         string currSection = "";
@@ -47,6 +56,21 @@ public class ChartParser
                         bpm = int.Parse(match.Groups[2].Value) / 1000f
                     });
                 }
+
+                Match tsMatch = Regex.Match(line, @"^(\d+)\s*=\s*TS\s*(\d+)(?:\s+(\d+))?");
+                if (tsMatch.Success)
+                {
+                    int num = int.Parse(tsMatch.Groups[2].Value);
+                    int denomExp = tsMatch.Groups[3].Success ? int.Parse(tsMatch.Groups[3].Value) : 2;
+                    int denom = (int)Math.Pow(2, denomExp);
+
+                    timeSigEvents.Add(new TimeSigEvent
+                    {
+                        tick = int.Parse(tsMatch.Groups[1].Value),
+                                      numerator = num,
+                                      denominator = denom
+                    });
+                }
             }
             else if (currSection == diffSection)
             {
@@ -55,8 +79,8 @@ public class ChartParser
                 if (match.Success)
                 {
                     int lane = int.Parse(match.Groups[2].Value);
-                    // Ignore special Clone Hero flags like Star Power (5) or Tap (6)
-                    if (lane >= 0 && lane <= 4) 
+                    // ignore "mutating" flags, include open notes
+                    if (lane >= 0 && lane <= 4 || lane == 7)
                     {
                         notes.Add(new ChartNote
                         {
@@ -70,7 +94,41 @@ public class ChartParser
         }
         
         ConvertTickstoTime(notes, tempoEvents, resolution);
+        AssignMeasures(notes, timeSigEvents, resolution);
         return notes;
+    }
+
+    private static void AssignMeasures(List<ChartNote> notes, List<TimeSigEvent> timeSigs, int resolution)
+    {
+        if (timeSigs.Count == 0)
+        {
+            timeSigs.Add(new TimeSigEvent { tick = 0, numerator = 4, denominator = 4 });
+        }
+
+        int tsIndex = 0;
+        int lastTick = 0;
+        double accumulatedMeasures = 0.0;
+
+        int i = 0;
+        while (i != notes.Count)
+        {
+            ChartNote note = notes[i];
+
+            while (tsIndex + 1 != timeSigs.Count && timeSigs[tsIndex + 1].tick <= note.tick)
+            {
+                int nextTick = timeSigs[tsIndex + 1].tick;
+                double ticksPerMeasure = resolution * timeSigs[tsIndex].numerator * (4.0 / timeSigs[tsIndex].denominator);
+                accumulatedMeasures += (nextTick - lastTick) / ticksPerMeasure;
+                lastTick = nextTick;
+                tsIndex++;
+            }
+
+            double currentTicksPerMeasure = resolution * timeSigs[tsIndex].numerator * (4.0 / timeSigs[tsIndex].denominator);
+            double exactMeasure = accumulatedMeasures + ((note.tick - lastTick) / currentTicksPerMeasure);
+            note.measureIndex = (int)Math.Floor(exactMeasure);
+
+            i++;
+        }
     }
 
     private static void ConvertTickstoTime(List<ChartNote> notes, List<TempoEvent> tempos, int resolution)
